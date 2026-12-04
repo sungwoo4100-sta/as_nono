@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>네온 러너</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      overflow: auto; font-family: system-ui, sans-serif; color: #fff;
+      background: radial-gradient(circle at 50% 20%, #25244a, #090914 70%);
+    }
+    .layout { display: flex; align-items: flex-start; gap: 20px; padding: 20px; }
+    .game { position: relative; width: min(68vw, 560px); }
+    .leaderboard {
+      width: 220px; margin-top: 42px; padding: 18px; border: 1px solid #7775ff;
+      border-radius: 12px; background: #111128; box-shadow: 0 0 24px #5552c855;
+    }
+    .leaderboard h2 { margin: 0 0 14px; font-size: 19px; }
+    .leaderboard ol { margin: 0; padding-left: 26px; }
+    .leaderboard li { padding: 5px 0; color: #e4e3ff; overflow-wrap: anywhere; }
+    .leaderboard .empty { color: #aaa9ce; list-style: none; margin-left: -26px; }
+    h1 { margin: 0 0 10px; text-align: center; letter-spacing: 4px; }
+    .controls { margin: 0 0 10px; text-align: center; color: #c8c8ff; font-size: 14px; }
+    canvas {
+      width: 100%; aspect-ratio: 4 / 3; display: block;
+      border: 2px solid #7775ff; border-radius: 12px;
+      background: #111128; box-shadow: 0 0 30px #5552c8aa;
+    }
+    .hud {
+      position: absolute; left: 18px; right: 18px; top: 58px;
+      display: flex; justify-content: space-between; pointer-events: none;
+      font-weight: 800; text-shadow: 0 2px 4px #000;
+    }
+    .panel {
+      position: absolute; inset: 50px 0 0; display: grid; place-items: center;
+      padding: 20px; background: #090918e8; text-align: center;
+    }
+    .panel.hidden { display: none; }
+    .panel h2 { margin: 0 0 8px; }
+    .instructions { margin: 0 0 14px; color: #d4d3ff; line-height: 1.5; }
+    .panel input {
+      display: block; width: min(100%, 260px); margin: 0 auto 12px; padding: 10px 12px;
+      border: 1px solid #7775ff; border-radius: 8px; background: #17172f; color: white;
+      font: inherit;
+    }
+    .panel button {
+      padding: 12px 28px; border: 0; border-radius: 999px;
+      background: #7775ff; color: white; font-size: 18px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <div class="game">
+      <h1>NEON RUNNER</h1>
+      <p class="controls">조작: 스페이스 점프 · D 총 쏘기 · ↓/S 슬라이드</p>
+      <canvas id="canvas" width="800" height="600"></canvas>
+      <div class="hud"><span>점수 <b id="score">0</b></span><span>최고 <b id="best">0</b></span></div>
+      <div id="panel" class="panel">
+        <div>
+          <h2 id="message">게임 준비!</h2>
+          <p class="instructions">조작 방법<br>스페이스: 점프 (두 번 연속 가능)<br>D: 총 쏘기 · ↓ 또는 S: 슬라이드</p>
+          <input id="nickname" type="text" maxlength="16" placeholder="닉네임 입력" aria-label="닉네임">
+          <button id="start">게임 시작</button>
+        </div>
+      </div>
+    </div>
+    <aside class="leaderboard" aria-label="점수 순위">
+      <h2>🏆 점수 순위</h2>
+      <ol id="rankings"></ol>
+    </aside>
+  </div>
+
+  <script>
+    const canvas = document.querySelector('#canvas');
+    const ctx = canvas.getContext('2d');
+    const panel = document.querySelector('#panel');
+    const scoreText = document.querySelector('#score');
+    const bestText = document.querySelector('#best');
+    const nicknameInput = document.querySelector('#nickname');
+    const rankingsList = document.querySelector('#rankings');
+    let best = Number(localStorage.getItem('neonRunnerBest') || 0);
+    bestText.textContent = best;
+
+    let player, obstacles, stars, bullets, score, speed, running, frame, shootCooldown, activeNickname;
+    let rankings = [];
+    try { rankings = JSON.parse(localStorage.getItem('neonRunnerRankings') || '[]'); } catch { rankings = []; }
+
+    function renderRankings() {
+      rankingsList.innerHTML = '';
+      if (!rankings.length) {
+        const empty = document.createElement('li');
+        empty.className = 'empty';
+        empty.textContent = '아직 기록이 없습니다.';
+        rankingsList.appendChild(empty);
+        return;
+      }
+      rankings.slice(0, 10).forEach(entry => {
+        const item = document.createElement('li');
+        item.textContent = `${entry.name} — ${entry.score}점`;
+        rankingsList.appendChild(item);
+      });
+    }
+    renderRankings();
+
+    function reset() {
+      const enteredName = nicknameInput.value.trim();
+      if (!enteredName) {
+        nicknameInput.focus();
+        return;
+      }
+      activeNickname = enteredName;
+      player = { x: 120, y: 470, w: 46, h: 46, vy: 0, grounded: true, jumps: 0, sliding: false, slideTimer: 0 };
+      obstacles = [];
+      stars = [];
+      bullets = [];
+      score = 0;
+      speed = 6;
+      frame = 0;
+      shootCooldown = 0;
+      running = true;
+      panel.classList.add('hidden');
+    }
+
+    function jump() {
+      if (running && player.jumps < 2) {
+        if (player.sliding) {
+          player.sliding = false;
+          player.slideTimer = 0;
+          player.h = 46;
+          player.y = 470;
+        }
+        player.vy = -16;
+        player.grounded = false;
+        player.jumps++;
+      }
+    }
+
+    function slide() {
+      if (running && player.grounded && !player.sliding) {
+        player.sliding = true;
+        player.slideTimer = 42;
+        player.h = 24;
+        player.y = 492;
+      }
+    }
+
+    function shoot() {
+      if (running && shootCooldown <= 0) {
+        bullets.push({ x: player.x + player.w, y: player.y + player.h / 2, w: 18, h: 6 });
+        shootCooldown = 12;
+      }
+    }
+
+    function endGame() {
+      running = false;
+      if (score > best) {
+        best = score;
+        localStorage.setItem('neonRunnerBest', best);
+        bestText.textContent = best;
+      }
+      rankings.push({ name: activeNickname, score });
+      rankings.sort((a, b) => b.score - a.score);
+      rankings = rankings.slice(0, 10);
+      localStorage.setItem('neonRunnerRankings', JSON.stringify(rankings));
+      renderRankings();
+      document.querySelector('#message').textContent = `점수 ${score}`;
+      document.querySelector('#start').textContent = '다시 하기';
+      panel.classList.remove('hidden');
+    }
+
+    function update() {
+      if (!running) return;
+      frame++;
+      if (shootCooldown > 0) shootCooldown--;
+      score = Math.floor(frame / 10);
+      scoreText.textContent = score;
+      speed = 6 + frame / 900;
+
+      player.vy += 0.82;
+      player.y += player.vy;
+      const groundY = player.sliding ? 492 : 470;
+      if (player.y >= groundY) {
+        player.y = groundY;
+        player.vy = 0;
+        player.grounded = true;
+        player.jumps = 0;
+      }
+      if (player.sliding && --player.slideTimer <= 0) {
+        player.sliding = false;
+        player.h = 46;
+        player.y = 470;
+      }
+
+      if (frame % Math.max(52, 95 - Math.floor(frame / 500)) === 0) {
+        const type = Math.random();
+        if (type < 0.25) {
+          obstacles.push({ x: 820, y: 450, w: 72, h: 35, type: 'overhead' });
+        } else if (type < 0.5) {
+          obstacles.push({ x: 820, y: 430, w: 38, h: 86, type: 'barrier' });
+        } else {
+          obstacles.push({ x: 820, y: 470, w: 38, h: 46 + Math.random() * 38, type: 'spike' });
+        }
+      }
+      if (frame % 110 === 0) stars.push({ x: 820, y: 330 + Math.random() * 120, r: 13 });
+
+      obstacles.forEach(o => o.x -= speed);
+      stars.forEach(s => s.x -= speed);
+      bullets.forEach(b => b.x += 14);
+      for (const bullet of bullets) {
+        const index = obstacles.findIndex(o => o.type === 'barrier' &&
+          bullet.x < o.x + o.w && bullet.x + bullet.w > o.x &&
+          bullet.y < o.y + o.h && bullet.y + bullet.h > o.y);
+        if (index !== -1) {
+          obstacles.splice(index, 1);
+          bullet.hit = true;
+          score += 10;
+        }
+      }
+      obstacles = obstacles.filter(o => o.x + o.w > 0);
+      stars = stars.filter(s => s.x + s.r > 0);
+      bullets = bullets.filter(b => !b.hit && b.x < 800);
+
+      for (const o of obstacles) {
+        if (player.x < o.x + o.w && player.x + player.w > o.x &&
+            player.y < o.y + o.h && player.y + player.h > o.y) endGame();
+      }
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const s = stars[i];
+        const dx = player.x + player.w / 2 - s.x;
+        const dy = player.y + player.h / 2 - s.y;
+        if (dx * dx + dy * dy < 35 * 35) {
+          stars.splice(i, 1);
+          score += 20;
+          frame += 200;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, 800, 600);
+      const grad = ctx.createLinearGradient(0, 0, 0, 600);
+      grad.addColorStop(0, '#17172f'); grad.addColorStop(1, '#09091a');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 800, 600);
+
+      ctx.fillStyle = '#302e62';
+      ctx.fillRect(0, 516, 800, 84);
+      ctx.fillStyle = '#7775ff';
+      ctx.fillRect(0, 512, 800, 5);
+
+      ctx.shadowBlur = 20; ctx.shadowColor = '#7775ff';
+      ctx.fillStyle = '#7775ff'; ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.fillStyle = '#fff'; ctx.fillRect(player.x + 8, player.y + 8, 10, 10);
+
+      ctx.shadowColor = '#ff5b91'; ctx.fillStyle = '#ff5b91';
+      obstacles.forEach(o => {
+        ctx.fillStyle = o.type === 'barrier' ? '#ffe66d' : o.type === 'overhead' ? '#ff5b91' : '#ff5b91';
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      });
+
+      ctx.shadowColor = '#7df9ff'; ctx.fillStyle = '#7df9ff';
+      bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+      ctx.shadowColor = '#ffe66d'; ctx.fillStyle = '#ffe66d';
+      stars.forEach(s => {
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(s.x - 18, s.y); ctx.lineTo(s.x + 18, s.y);
+        ctx.moveTo(s.x, s.y - 18); ctx.lineTo(s.x, s.y + 18); ctx.stroke();
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    document.querySelector('#start').addEventListener('click', reset);
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space') { e.preventDefault(); jump(); }
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); slide(); }
+      if (e.code === 'KeyD') { e.preventDefault(); shoot(); }
+    });
+    canvas.addEventListener('pointerdown', jump);
+
+    player = { x: 120, y: 470, w: 46, h: 46, vy: 0, grounded: true, jumps: 0, sliding: false, slideTimer: 0 };
+    obstacles = []; stars = []; bullets = []; frame = 0; score = 0; speed = 6; shootCooldown = 0; running = false;
+    loop();
+  </script>
+</body>
+</html>
+
+
+
