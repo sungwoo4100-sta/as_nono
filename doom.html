@@ -1,41 +1,346 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DOOM: 추락</title>
-<style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#090807;color:#eee;font-family:Impact,Arial,sans-serif;display:grid;place-items:center;overflow:hidden}canvas{display:block;width:min(100vw,177.777vh);height:min(56.25vw,100vh);background:#000;image-rendering:pixelated}.overlay{position:fixed;inset:0;background:radial-gradient(circle,#501307cc,#080604ed 65%);display:grid;place-items:center;text-align:center;z-index:5}.card{border:3px solid #7d1d10;background:#15100d;padding:28px 42px;box-shadow:0 0 40px #000}.card h1{font-size:clamp(44px,9vw,90px);color:#e84b21;margin:0;text-shadow:4px 4px #3b0904}.card p{font-family:system-ui;font-weight:700}.card button{font:900 18px system-ui;color:#fff;background:#a91e0c;border:2px solid #ed5a32;padding:12px 28px;cursor:pointer}.hidden{display:none}
-</style>
-</head>
-<body>
-<canvas id="game" width="960" height="540" aria-label="둠 스타일 FPS 게임"></canvas>
-<div class="overlay" id="menu"><section class="card"><h1>DOOM: 추락</h1><p>지옥의 병사들을 모두 처치하고 생존하라</p><p>WASD 이동 · ← → 또는 마우스 회전 · 클릭/Space 사격 · R 재시작</p><button id="start">전투 시작</button></section></div>
-<div class="overlay hidden" id="dead"><section class="card"><h1>YOU DIED</h1><p id="deadText"></p><button id="again">다시 시작</button></section></div>
-<script>
-(()=>{
-const c=document.getElementById('game'),x=c.getContext('2d'),W=c.width,H=c.height;
-const map=[
-'1111111111111111','1000000000000001','1022202220222001','1000000000000201','1011110111010201','1000010000010001','1011011111011101','1001000000010001','1111010111110201','1000010000000001','1021110222202201','1000000000000001','1011110111111101','1000000000000001','1111111111111111'];
-const isWall=(a,b)=>map[Math.floor(b)]?.[Math.floor(a)]==='1'||map[Math.floor(b)]?.[Math.floor(a)]==='2';
-let p,keys={},running=false,mouse=false,shake=0,shot=0,last=0;
-let demons=[];
-function reset(){p={x:1.5,y:1.5,a:0,hp:100,ammo:40};keys={};running=true;shake=0;shot=0;demons=[{x:5.5,y:1.5,hp:3,alive:true,t:0},{x:12.5,y:2.5,hp:3,alive:true,t:1},{x:8.5,y:5.5,hp:4,alive:true,t:2},{x:3.5,y:8.5,hp:3,alive:true,t:3},{x:13.5,y:10.5,hp:4,alive:true,t:4},{x:6.5,y:13.5,hp:5,alive:true,t:5},{x:12.5,y:13.5,hp:3,alive:true,t:6}];document.getElementById('dead').classList.add('hidden')}
-function move(dx,dy){let nx=p.x+dx,ny=p.y+dy;if(!isWall(nx,p.y))p.x=nx;if(!isWall(p.x,ny))p.y=ny}
-function fire(){if(!running||shot>.02||p.ammo<=0)return;p.ammo--;shot=.13;shake=5;let best=null,bestGap=1/0;for(const d of demons){if(!d.alive)continue;let dx=d.x-p.x,dy=d.y-p.y,a=Math.atan2(dy,dx)-p.a;while(a>Math.PI)a-=Math.PI*2;while(a< -Math.PI)a+=Math.PI*2;if(Math.abs(a)<.12){let dist=Math.hypot(dx,dy),gap=Math.abs(a);if(dist<12&&gap<bestGap){best=d;bestGap=gap}}}if(best){best.hp--;if(best.hp<=0)best.alive=false;if(Math.random()<.35)p.ammo++}}
-function update(dt){if(!running)return;let turn=(keys.ArrowLeft||keys.KeyJ?-1:0)+(keys.ArrowRight||keys.KeyL?1:0);p.a+=turn*dt*2.2;let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(f)move(Math.cos(p.a)*dt*2.8*f,Math.sin(p.a)*dt*2.8*f);if(s)move(Math.cos(p.a+Math.PI/2)*dt*2.4*s,Math.sin(p.a+Math.PI/2)*dt*2.4*s);if(keys.Space||mouse)fire();shot=Math.max(0,shot-dt);shake=Math.max(0,shake-dt*30);
-for(const d of demons){if(!d.alive)continue;d.t+=dt;let dx=p.x-d.x,dy=p.y-d.y,dist=Math.hypot(dx,dy);if(dist<7&&dist>.55){let nx=d.x+dx/dist*dt*.55,ny=d.y+dy/dist*dt*.55;if(!isWall(nx,d.y))d.x=nx;if(!isWall(d.x,ny))d.y=ny;if(dist<.75)p.hp-=dt*11}}
-if(p.hp<=0){p.hp=0;running=false;document.getElementById('deadText').textContent='악마가 당신을 쓰러뜨렸습니다.';document.getElementById('dead').classList.remove('hidden')}
-if(demons.every(d=>!d.alive)){running=false;document.getElementById('deadText').textContent='임무 성공 — 모든 악마를 처치했습니다!';document.getElementById('dead').classList.remove('hidden')}}
-function wallAt(rx,ry){const v=map[Math.floor(ry)]?.[Math.floor(rx)];return v==='1'?1:v==='2'?2:0}
-function draw(){let sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;x.save();x.translate(sx,sy);let grd=x.createLinearGradient(0,0,0,H);grd.addColorStop(0,'#391313');grd.addColorStop(.5,'#171318');grd.addColorStop(.5,'#24180f');grd.addColorStop(1,'#090807');x.fillStyle=grd;x.fillRect(-10,-10,W+20,H+20);let depth=[];for(let col=0;col<W;col+=2){let ray=p.a+(col/W-.5)*Math.PI/3,d=.025,hx=0,hy=0,type=0;for(;d<18;d+=.025){hx=p.x+Math.cos(ray)*d;hy=p.y+Math.sin(ray)*d;if(type=wallAt(hx,hy))break}let cor=d*Math.cos(ray-p.a),hh=Math.min(H,H/cor*.78),shade=Math.max(18,155-cor*11);let edge=Math.min(Math.abs(hx-Math.floor(hx)),Math.abs(hy-Math.floor(hy)));x.fillStyle=type===2?`rgb(${shade*.45},${shade*.75},${shade*.65})`:`rgb(${shade*(edge<.04?.55:1)},${shade*(edge<.04?.35:1)},${shade*(edge<.04?.25:1)})`;x.fillRect(col,(H-hh)/2,2,hh);depth[col]=depth[col+1]=cor}
-let sprites=demons.filter(d=>d.alive).map(d=>{let dx=d.x-p.x,dy=d.y-p.y,a=Math.atan2(dy,dx)-p.a;while(a>Math.PI)a-=2*Math.PI;while(a< -Math.PI)a+=2*Math.PI;return{x:d.x,y:d.y,a,dist:Math.hypot(dx,dy),d}}).filter(o=>Math.abs(o.a)<Math.PI/3&&o.dist>.2).sort((a,b)=>b.dist-a.dist);for(const o of sprites){let sx=W/2+Math.tan(o.a)*(W/(2*Math.tan(Math.PI/6))),sz=Math.min(H*1.1,H/o.dist*.75);if(depth[Math.max(0,Math.min(W-1,Math.floor(sx)))]<o.dist)continue;x.save();x.translate(sx,H/2+sz*.28);let pulse=.08*Math.sin(o.d.t*8);x.fillStyle='#3d5a23';x.beginPath();x.ellipse(0,0,sz*.22,sz*.34,0,0,Math.PI*2);x.fill();x.fillStyle='#d68a3c';x.beginPath();x.ellipse(0,-sz*.25,sz*.12,sz*.14,0,0,Math.PI*2);x.fill();x.fillStyle='#111';x.fillRect(-sz*.07,-sz*.29,sz*.035,sz*.035);x.fillRect(sz*.035,-sz*.29,sz*.035,sz*.035);x.fillStyle='#1c2d16';x.fillRect(-sz*.15,sz*.05,sz*.09,sz*.28);x.fillRect(sz*.06,sz*.05,sz*.09,sz*.28);x.fillStyle='#bb2a10';x.fillRect(-sz*.04,-sz*.21,sz*.08,sz*.035);x.restore()}
-x.restore();drawGun();drawHud()}
-function drawGun(){let bob=(keys.KeyW||keys.KeyS?Math.sin(performance.now()/90)*5:0);x.save();x.translate(W/2,H+bob);x.fillStyle='#111';x.fillRect(-100,-125,200,125);x.fillStyle='#343a34';x.fillRect(-75,-150,150,70);x.fillStyle=shot>0?'#fff59b':'#7a1c10';if(shot>0)x.beginPath(),x.moveTo(-35,-155),x.lineTo(0,-260),x.lineTo(35,-155),x.fill();x.fillStyle='#1b1d1a';x.fillRect(-55,-185,110,55);x.fillStyle='#6c7067';x.fillRect(-45,-210,90,25);x.restore()}
-function drawHud(){x.fillStyle='#111';x.fillRect(0,H-90,W,90);x.strokeStyle='#9a3a20';x.lineWidth=4;x.strokeRect(8,H-82,944,74);x.fillStyle='#b9b4a2';x.font='bold 44px Impact';x.textBaseline='middle';x.fillText('♥ '+Math.ceil(p.hp),30,H-45);x.fillText('악마 '+demons.filter(d=>d.alive).length,390,H-45);x.fillText('탄약 '+p.ammo,730,H-45);x.fillStyle='rgba(255,255,255,.35)';x.fillRect(W/2-9,H/2,18,2);x.fillRect(W/2,H/2-9,2,18)}
-function loop(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
-addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyR')reset()});addEventListener('keyup',e=>keys[e.code]=false);c.addEventListener('mousedown',e=>{mouse=true;fire()});addEventListener('mouseup',()=>mouse=false);c.addEventListener('mousemove',e=>{if(e.buttons===2)p.a+=e.movementX*.002});c.addEventListener('contextmenu',e=>e.preventDefault());document.getElementById('start').onclick=()=>{reset();document.getElementById('menu').classList.add('hidden')};document.getElementById('again').onclick=()=>reset();reset();running=false;requestAnimationFrame(loop);
-})();
-</script>
-</body>
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:site" content="@azazeln28">
+    <meta name="twitter:creator" content="@azazeln28">
+    <!-- Facebook Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://azazeln28.neocities.org/games/doom">
+    <meta property="og:title" content="DOOM">
+    <meta property="og:description" content="DOOM® is a registered trademark of ZeniMax Media Inc. in the US and/or other countries. Id Software® is a registered trademark of ZeniMax Media Inc. in the US and/or other countries. WebDOOM is in no way affiliated with ZeniMax Media Inc. or id Software LLC and is not approved by ZeniMax Media Inc. or id Software.">
+    <meta property="og:image" content="https://azazeln28.neocities.org/games/doom/cover.png">
+    <link href="https://fonts.googleapis.com/css?family=Teko&display=swap" rel="stylesheet">
+    <title>DOOM</title>
+    <style>
+      html, body {
+        font-family: 'Teko', sans-serif;
+        font-size: 200%;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: black;
+        color: white;
+      }
+
+      /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
+      canvas { 
+        border: 0px none;
+        image-rendering: pixelated;
+        width: 160vh;
+        height: 100vh;
+      }
+
+      #container {
+        position: fixed;
+        display: flex;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 100%;
+        justify-content: center;
+        align-items: center;
+      }
+
+      #spinner-container {
+        display: flex;
+        justify-content: center;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      #spinner {
+        height: 30px;
+        width: 30px;
+        margin: 0;
+        display: inline-block;
+
+        -webkit-animation: rotation .8s linear infinite;
+        -moz-animation: rotation .8s linear infinite;
+        -o-animation: rotation .8s linear infinite;
+        animation: rotation 0.8s linear infinite;
+
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-bottom: 5px solid transparent;
+        border-top: 5px solid hsl(0, 100%, 50%);
+        
+        border-radius: 100%;
+        background-color:transparent; 
+      }
+
+      #status {
+        display: inline-block;
+        vertical-align: top;
+        margin-top: 30px;
+        margin-left: 20px;
+        font-weight: bold;
+        color: hsl(0, 100%, 50%);
+      }
+
+      #progress {
+        height: 20px;
+        width: 300px;
+      }
+
+      progress::-moz-progress-bar,
+      progress::-webkit-progress-value { 
+        background: hsl(0, 100%, 50%);
+      }
+
+      progress {
+        color: hsl(0, 100%, 50%);
+      }
+
+      @-webkit-keyframes rotation {
+        from {-webkit-transform: rotate(0deg);}
+        to {-webkit-transform: rotate(360deg);}
+      }
+      @-moz-keyframes rotation {
+        from {-moz-transform: rotate(0deg);}
+        to {-moz-transform: rotate(360deg);}
+      }
+      @-o-keyframes rotation {
+        from {-o-transform: rotate(0deg);}
+        to {-o-transform: rotate(360deg);}
+      }
+      @keyframes rotation {
+        from {transform: rotate(0deg);}
+        to {transform: rotate(360deg);}
+      }
+
+    </style>
+  </head>
+  <body>
+    <!-- Aquí antes estaba el logo de Emscripten -->
+    <div id="container">
+      <div id="spinner-container">
+        <div id="spinner"></div>
+        <div id="status">Downloading...</div>
+        <progress value="0" max="100" id="progress" hidden="1"></progress>
+      </div>
+    </div>
+
+    <!-- 
+    <span id="controls">
+      <span>
+        <input type="checkbox" id="resize">
+        Resize canvas
+      </span>
+      <span>
+        <input type="checkbox" id="pointerLock" checked>
+        Lock/hide mouse pointer &nbsp;&nbsp;&nbsp;
+      </span>
+      <span>
+        <input type="button" value="Fullscreen" onclick="Module.requestFullscreen(document.getElementById('pointerLock').checked, document.getElementById('resize').checked)">
+      </span>
+    </span>
+    -->
+    
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex=-1></canvas>
+    
+    <script type="text/javascript">
+      const statusElement = document.getElementById('status');
+      const progressElement = document.getElementById('progress');
+      const spinnerElement = document.getElementById('spinner');
+
+      document.addEventListener('G_SaveGame', (e) => {
+        console.log(e.detail)
+      })
+
+      var Module = {
+        preRun: [],
+        postRun: [],
+        onRuntimeInitialized: function() {
+          console.log('hola')
+          // Esto es una auténtica ñapaza
+          let frameID = undefined
+
+          const currentState = {
+            buttons: 0,
+            x: 0,
+            y: 0,
+            strafe: 0,
+            look: 0
+          }, previousState = {
+            buttons: 0,
+            x: 0,
+            y: 0,
+            strafe: 0,
+            look: 0
+          }
+
+          function frame() {
+
+            previousState.buttons = currentState.buttons            
+            previousState.x = currentState.x            
+            previousState.y = currentState.y            
+            previousState.strafe = currentState.strafe            
+            previousState.look = currentState.look           
+
+            currentState.buttons = 0
+            currentState.x = 0
+            currentState.y = 0
+            currentState.strafe = 0
+            currentState.look = 0
+
+            const gamepads = navigator.getGamepads()
+            for (let index = 0; index < gamepads.length; index++) {
+              const gamepad = gamepads[index]
+              if (gamepad) {
+                const buttonLength = Math.min(20, gamepad.buttons.length)
+                for (let i = 0; i < buttonLength; i++) {
+                  const button = gamepad.buttons[i]
+                  if (button.pressed) {
+                    currentState.buttons |= (1 << i)
+                  }
+                }
+                
+                if (gamepad.axes[0] < -0.1
+                 || gamepad.axes[0] > 0.1) {
+                  currentState.strafe = gamepad.axes[0] < 0 ? -32767 : 32767
+                } else {
+                  currentState.strafe = 0
+                }
+
+                if (gamepad.axes[1] < -0.1
+                 || gamepad.axes[1] > 0.1) {
+                  currentState.y = gamepad.axes[1] < 0 ? -32767 : 32767
+                } else {
+                  currentState.y = 0
+                }
+
+                if (gamepad.axes[2] < -0.1 
+                 || gamepad.axes[2] > 0.1) {
+                  currentState.x = gamepad.axes[2] < 0 ? -32767 : 32767
+                } else {
+                  currentState.x = 0
+                }                
+              }
+            }
+
+            Module._UpdateJoystick(currentState.buttons, currentState.x, currentState.y, currentState.strafe, currentState.look)
+
+            frameID = window.requestAnimationFrame(frame)
+          }
+
+          frameID = window.requestAnimationFrame(frame)
+        },
+        print: (function() {
+          const element = document.getElementById('output');
+          if (element) element.value = ''; // clear browser cache
+          return function(text) {
+            if (arguments.length > 1) {
+              text = Array.prototype.slice.call(arguments).join(' ');
+            }
+            // These replacements are necessary if you render to raw HTML
+            //text = text.replace(/&/g, "&amp;");
+            //text = text.replace(/</g, "&lt;");
+            //text = text.replace(/>/g, "&gt;");
+            //text = text.replace('\n', '<br>', 'g');
+            console.log(text);
+            if (element) {
+              element.value += text + "\n";
+              element.scrollTop = element.scrollHeight; // focus on bottom
+            }
+          };
+        })(),
+        printErr: function(text) {
+          if (arguments.length > 1) {
+            text = Array.prototype.slice.call(arguments).join(' ');
+          }
+          console.error(text);
+        },
+        canvas: (function() {
+          const canvas = document.getElementById('canvas');
+          // As a default initial behavior, pop up an alert when webgl context is lost. To make your
+          // application robust, you may want to override this behavior before shipping!
+          // See http://www.khronos.org/registry/webgl/specs/latest/1.0/#5.15.2
+          canvas.addEventListener("webglcontextlost", function(e) { 
+            alert('WebGL context lost. You will need to reload the page.'); 
+            e.preventDefault(); 
+          }, false);
+          return canvas;
+        })(),
+        setStatus: function(text) {
+          if (!Module.setStatus.last) {
+            Module.setStatus.last = { time: Date.now(), text: '' };
+          }
+
+          if (text === Module.setStatus.last.text) {
+            return;
+          }
+
+          var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+          var now = Date.now();
+          if (m && now - Module.setStatus.last.time < 30) {
+            return; // if this is a progress update, skip it if too soon
+          }
+
+          Module.setStatus.last.time = now;
+          Module.setStatus.last.text = text;
+          
+          if (m) {
+            text = m[1];
+            progressElement.value = parseInt(m[2])*100;
+            progressElement.max = parseInt(m[4])*100;
+            progressElement.hidden = false;
+            spinnerElement.hidden = false;
+          } else {
+            progressElement.value = null;
+            progressElement.max = null;
+            progressElement.hidden = true;
+            if (!text) {
+              spinnerElement.style.display = 'none';
+            }
+          }
+          statusElement.innerHTML = text;
+        },
+        totalDependencies: 0,
+        monitorRunDependencies: function(left) {
+          this.totalDependencies = Math.max(this.totalDependencies, left);
+          Module.setStatus(left ? 'Preparing... (' + (this.totalDependencies-left) + '/' + this.totalDependencies + ')' : 'All downloads complete.');
+        }
+      };
+
+      Module.setStatus('Downloading...');
+
+      window.onblur = function() {
+        Module._SendPause(1)
+        Module.SDL2.audioContext.suspend()
+      }
+
+      window.onfocus = function() {
+        Module._SendPause(0)
+        Module.SDL2.audioContext.resume()
+      }
+
+      window.onclick = function(e) {
+        if (Module.SDL2.audioContext.state !== 'running') {
+          Module.SDL2.audioContext.resume()
+        }
+      }
+
+      window.onerror = function(event) {
+        // TODO: do not warn on ok events like simulating an infinite loop or exitStatus
+        Module.setStatus('Exception thrown, see JavaScript console');
+        spinnerElement.style.display = 'none';
+        Module.setStatus = function(text) {
+          if (text) {
+            Module.printErr('[post-exception status] ' + text);
+          }
+        };
+      };
+    </script>
+    <script async type="text/javascript" src="index.js"></script>
+  </body>
 </html>
