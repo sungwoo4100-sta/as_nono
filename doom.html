@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DOOM: 추락</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#090807;color:#eee;font-family:Impact,Arial,sans-serif;display:grid;place-items:center;overflow:hidden}canvas{display:block;width:min(100vw,177.777vh);height:min(56.25vw,100vh);background:#000;image-rendering:pixelated}.overlay{position:fixed;inset:0;background:radial-gradient(circle,#501307cc,#080604ed 65%);display:grid;place-items:center;text-align:center;z-index:5}.card{border:3px solid #7d1d10;background:#15100d;padding:28px 42px;box-shadow:0 0 40px #000}.card h1{font-size:clamp(44px,9vw,90px);color:#e84b21;margin:0;text-shadow:4px 4px #3b0904}.card p{font-family:system-ui;font-weight:700}.card button{font:900 18px system-ui;color:#fff;background:#a91e0c;border:2px solid #ed5a32;padding:12px 28px;cursor:pointer}.hidden{display:none}
+</style>
+</head>
+<body>
+<canvas id="game" width="960" height="540" aria-label="둠 스타일 FPS 게임"></canvas>
+<div class="overlay" id="menu"><section class="card"><h1>DOOM: 추락</h1><p>지옥의 병사들을 모두 처치하고 생존하라</p><p>WASD 이동 · ← → 또는 마우스 회전 · 클릭/Space 사격 · R 재시작</p><button id="start">전투 시작</button></section></div>
+<div class="overlay hidden" id="dead"><section class="card"><h1>YOU DIED</h1><p id="deadText"></p><button id="again">다시 시작</button></section></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),x=c.getContext('2d'),W=c.width,H=c.height;
+const map=[
+'1111111111111111','1000000000000001','1022202220222001','1000000000000201','1011110111010201','1000010000010001','1011011111011101','1001000000010001','1111010111110201','1000010000000001','1021110222202201','1000000000000001','1011110111111101','1000000000000001','1111111111111111'];
+const isWall=(a,b)=>map[Math.floor(b)]?.[Math.floor(a)]==='1'||map[Math.floor(b)]?.[Math.floor(a)]==='2';
+let p,keys={},running=false,mouse=false,shake=0,shot=0,last=0;
+let demons=[];
+function reset(){p={x:1.5,y:1.5,a:0,hp:100,ammo:40};keys={};running=true;shake=0;shot=0;demons=[{x:5.5,y:1.5,hp:3,alive:true,t:0},{x:12.5,y:2.5,hp:3,alive:true,t:1},{x:8.5,y:5.5,hp:4,alive:true,t:2},{x:3.5,y:8.5,hp:3,alive:true,t:3},{x:13.5,y:10.5,hp:4,alive:true,t:4},{x:6.5,y:13.5,hp:5,alive:true,t:5},{x:12.5,y:13.5,hp:3,alive:true,t:6}];document.getElementById('dead').classList.add('hidden')}
+function move(dx,dy){let nx=p.x+dx,ny=p.y+dy;if(!isWall(nx,p.y))p.x=nx;if(!isWall(p.x,ny))p.y=ny}
+function fire(){if(!running||shot>.02||p.ammo<=0)return;p.ammo--;shot=.13;shake=5;let best=null,bestGap=1/0;for(const d of demons){if(!d.alive)continue;let dx=d.x-p.x,dy=d.y-p.y,a=Math.atan2(dy,dx)-p.a;while(a>Math.PI)a-=Math.PI*2;while(a< -Math.PI)a+=Math.PI*2;if(Math.abs(a)<.12){let dist=Math.hypot(dx,dy),gap=Math.abs(a);if(dist<12&&gap<bestGap){best=d;bestGap=gap}}}if(best){best.hp--;if(best.hp<=0)best.alive=false;if(Math.random()<.35)p.ammo++}}
+function update(dt){if(!running)return;let turn=(keys.ArrowLeft||keys.KeyJ?-1:0)+(keys.ArrowRight||keys.KeyL?1:0);p.a+=turn*dt*2.2;let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(f)move(Math.cos(p.a)*dt*2.8*f,Math.sin(p.a)*dt*2.8*f);if(s)move(Math.cos(p.a+Math.PI/2)*dt*2.4*s,Math.sin(p.a+Math.PI/2)*dt*2.4*s);if(keys.Space||mouse)fire();shot=Math.max(0,shot-dt);shake=Math.max(0,shake-dt*30);
+for(const d of demons){if(!d.alive)continue;d.t+=dt;let dx=p.x-d.x,dy=p.y-d.y,dist=Math.hypot(dx,dy);if(dist<7&&dist>.55){let nx=d.x+dx/dist*dt*.55,ny=d.y+dy/dist*dt*.55;if(!isWall(nx,d.y))d.x=nx;if(!isWall(d.x,ny))d.y=ny;if(dist<.75)p.hp-=dt*11}}
+if(p.hp<=0){p.hp=0;running=false;document.getElementById('deadText').textContent='악마가 당신을 쓰러뜨렸습니다.';document.getElementById('dead').classList.remove('hidden')}
+if(demons.every(d=>!d.alive)){running=false;document.getElementById('deadText').textContent='임무 성공 — 모든 악마를 처치했습니다!';document.getElementById('dead').classList.remove('hidden')}}
+function wallAt(rx,ry){const v=map[Math.floor(ry)]?.[Math.floor(rx)];return v==='1'?1:v==='2'?2:0}
+function draw(){let sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;x.save();x.translate(sx,sy);let grd=x.createLinearGradient(0,0,0,H);grd.addColorStop(0,'#391313');grd.addColorStop(.5,'#171318');grd.addColorStop(.5,'#24180f');grd.addColorStop(1,'#090807');x.fillStyle=grd;x.fillRect(-10,-10,W+20,H+20);let depth=[];for(let col=0;col<W;col+=2){let ray=p.a+(col/W-.5)*Math.PI/3,d=.025,hx=0,hy=0,type=0;for(;d<18;d+=.025){hx=p.x+Math.cos(ray)*d;hy=p.y+Math.sin(ray)*d;if(type=wallAt(hx,hy))break}let cor=d*Math.cos(ray-p.a),hh=Math.min(H,H/cor*.78),shade=Math.max(18,155-cor*11);let edge=Math.min(Math.abs(hx-Math.floor(hx)),Math.abs(hy-Math.floor(hy)));x.fillStyle=type===2?`rgb(${shade*.45},${shade*.75},${shade*.65})`:`rgb(${shade*(edge<.04?.55:1)},${shade*(edge<.04?.35:1)},${shade*(edge<.04?.25:1)})`;x.fillRect(col,(H-hh)/2,2,hh);depth[col]=depth[col+1]=cor}
+let sprites=demons.filter(d=>d.alive).map(d=>{let dx=d.x-p.x,dy=d.y-p.y,a=Math.atan2(dy,dx)-p.a;while(a>Math.PI)a-=2*Math.PI;while(a< -Math.PI)a+=2*Math.PI;return{x:d.x,y:d.y,a,dist:Math.hypot(dx,dy),d}}).filter(o=>Math.abs(o.a)<Math.PI/3&&o.dist>.2).sort((a,b)=>b.dist-a.dist);for(const o of sprites){let sx=W/2+Math.tan(o.a)*(W/(2*Math.tan(Math.PI/6))),sz=Math.min(H*1.1,H/o.dist*.75);if(depth[Math.max(0,Math.min(W-1,Math.floor(sx)))]<o.dist)continue;x.save();x.translate(sx,H/2+sz*.28);let pulse=.08*Math.sin(o.d.t*8);x.fillStyle='#3d5a23';x.beginPath();x.ellipse(0,0,sz*.22,sz*.34,0,0,Math.PI*2);x.fill();x.fillStyle='#d68a3c';x.beginPath();x.ellipse(0,-sz*.25,sz*.12,sz*.14,0,0,Math.PI*2);x.fill();x.fillStyle='#111';x.fillRect(-sz*.07,-sz*.29,sz*.035,sz*.035);x.fillRect(sz*.035,-sz*.29,sz*.035,sz*.035);x.fillStyle='#1c2d16';x.fillRect(-sz*.15,sz*.05,sz*.09,sz*.28);x.fillRect(sz*.06,sz*.05,sz*.09,sz*.28);x.fillStyle='#bb2a10';x.fillRect(-sz*.04,-sz*.21,sz*.08,sz*.035);x.restore()}
+x.restore();drawGun();drawHud()}
+function drawGun(){let bob=(keys.KeyW||keys.KeyS?Math.sin(performance.now()/90)*5:0);x.save();x.translate(W/2,H+bob);x.fillStyle='#111';x.fillRect(-100,-125,200,125);x.fillStyle='#343a34';x.fillRect(-75,-150,150,70);x.fillStyle=shot>0?'#fff59b':'#7a1c10';if(shot>0)x.beginPath(),x.moveTo(-35,-155),x.lineTo(0,-260),x.lineTo(35,-155),x.fill();x.fillStyle='#1b1d1a';x.fillRect(-55,-185,110,55);x.fillStyle='#6c7067';x.fillRect(-45,-210,90,25);x.restore()}
+function drawHud(){x.fillStyle='#111';x.fillRect(0,H-90,W,90);x.strokeStyle='#9a3a20';x.lineWidth=4;x.strokeRect(8,H-82,944,74);x.fillStyle='#b9b4a2';x.font='bold 44px Impact';x.textBaseline='middle';x.fillText('♥ '+Math.ceil(p.hp),30,H-45);x.fillText('악마 '+demons.filter(d=>d.alive).length,390,H-45);x.fillText('탄약 '+p.ammo,730,H-45);x.fillStyle='rgba(255,255,255,.35)';x.fillRect(W/2-9,H/2,18,2);x.fillRect(W/2,H/2-9,2,18)}
+function loop(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyR')reset()});addEventListener('keyup',e=>keys[e.code]=false);c.addEventListener('mousedown',e=>{mouse=true;fire()});addEventListener('mouseup',()=>mouse=false);c.addEventListener('mousemove',e=>{if(e.buttons===2)p.a+=e.movementX*.002});c.addEventListener('contextmenu',e=>e.preventDefault());document.getElementById('start').onclick=()=>{reset();document.getElementById('menu').classList.add('hidden')};document.getElementById('again').onclick=()=>reset();reset();running=false;requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
